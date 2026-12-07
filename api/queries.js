@@ -309,7 +309,7 @@ export async function joinGroup(db, user, code) {
 
   const personal = await db
     .prepare(
-      `SELECT s.id, s.group_id, g.name AS group_name, g.teacher_id
+      `SELECT s.id, s.group_id, s.user_id, s.archived, g.name AS group_name, g.teacher_id
          FROM students s JOIN groups g ON g.id = s.group_id
         WHERE s.code = ?`
     )
@@ -317,14 +317,15 @@ export async function joinGroup(db, user, code) {
     .first()
 
   if (personal) {
-    if (personal.teacher_id && user.id) {
-      const linked = await db
-        .prepare('SELECT id FROM students WHERE user_id = ? AND id = ?')
-        .bind(user.id, personal.id)
-        .first()
-      if (linked) return { error: 'انت مسجل في المجموعة دي بالفعل' }
-    }
-    await db.prepare('UPDATE students SET user_id = ? WHERE id = ?').bind(user.id, personal.id).run()
+    if (personal.archived) return { error: 'الكود ده مش شغال' }
+    if (personal.user_id === user.id) return { error: 'انت مسجل في المجموعة دي بالفعل' }
+    if (personal.user_id) return { error: 'الكود ده مستخدم بالفعل، كلم المدرّس' }
+
+    const claimed = await db
+      .prepare('UPDATE students SET user_id = ? WHERE id = ? AND user_id IS NULL')
+      .bind(user.id, personal.id)
+      .run()
+    if (!claimed.meta || claimed.meta.changes === 0) return { error: 'الكود ده مستخدم بالفعل، كلم المدرّس' }
     return { group: { id: personal.group_id, name: personal.group_name } }
   }
 
