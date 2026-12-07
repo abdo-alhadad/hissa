@@ -1,6 +1,7 @@
 -- Hissa schema for Cloudflare D1 (SQLite).
 -- Apply with: npx wrangler d1 execute hissa --remote --file=schema.sql
 
+DROP TABLE IF EXISTS reset_requests;
 DROP TABLE IF EXISTS auth_sessions;
 DROP TABLE IF EXISTS attendance;
 DROP TABLE IF EXISTS sessions;
@@ -16,7 +17,19 @@ CREATE TABLE users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('teacher', 'student')),
+  must_change INTEGER NOT NULL DEFAULT 0,
+  recovery_hash TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- A student asks their teacher for a new password; the teacher hands out a temp one.
+CREATE TABLE reset_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  teacher_id INTEGER NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  resolved_at TEXT
 );
 
 -- A grade is one school year (ابتدائي أول ... ثانوي تالت).
@@ -101,6 +114,8 @@ CREATE INDEX idx_sessions_teacher ON sessions(teacher_id);
 CREATE INDEX idx_attendance_student ON attendance(student_id);
 CREATE INDEX idx_attendance_session ON attendance(session_id);
 CREATE INDEX idx_payments_month ON payments(month);
+CREATE INDEX idx_reset_teacher ON reset_requests(teacher_id, status);
+CREATE INDEX idx_reset_user ON reset_requests(user_id);
 
 INSERT INTO grades (teacher_id, stage, name, position) VALUES
   (NULL, 'ابتدائي', 'ابتدائي أول', 1),

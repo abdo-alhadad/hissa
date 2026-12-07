@@ -69,7 +69,10 @@ export async function createSession(db, userId) {
 export async function destroySession(request, db) {
   const token = readCookie(request, SESSION_COOKIE)
   if (!token) return
-  await db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').bind(await sha256(token)).run()
+  await db
+    .prepare('DELETE FROM auth_sessions WHERE token_hash = ?')
+    .bind(await sha256(token))
+    .run()
 }
 
 export async function currentUser(request, db) {
@@ -78,7 +81,7 @@ export async function currentUser(request, db) {
 
   const user = await db
     .prepare(
-      `SELECT u.id, u.name, u.email, u.role
+      `SELECT u.id, u.name, u.email, u.role, u.must_change
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ? AND s.expires_at > datetime('now')`
@@ -87,6 +90,13 @@ export async function currentUser(request, db) {
     .first()
 
   return user || null
+}
+
+const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+export function randomPassword(length = 8) {
+  const bytes = crypto.getRandomValues(new Uint8Array(length))
+  return Array.from(bytes, (byte) => PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length]).join('')
 }
 
 export const SESSION_MAX_AGE = SESSION_DAYS * 24 * 60 * 60

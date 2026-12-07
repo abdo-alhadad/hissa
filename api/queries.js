@@ -16,9 +16,87 @@ export async function createUser(db, { name, email, passwordHash, role }) {
     .bind(name, email.toLowerCase(), passwordHash, role)
     .run()
   return db
-    .prepare('SELECT id, name, email, role FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, role, must_change FROM users WHERE id = ?')
     .bind(info.meta.last_row_id)
     .first()
+}
+
+/* ---------- password recovery ---------- */
+
+export const findUserById = (db, id) =>
+  db
+    .prepare('SELECT id, name, email, role, must_change, recovery_hash FROM users WHERE id = ?')
+    .bind(id)
+    .first()
+
+export async function setPassword(db, userId, passwordHash, { mustChange = 0 } = {}) {
+  await db
+    .prepare('UPDATE users SET password_hash = ?, must_change = ? WHERE id = ?')
+    .bind(passwordHash, mustChange, userId)
+    .run()
+}
+
+export const setRecoveryHash = (db, userId, hash) =>
+  db.prepare('UPDATE users SET recovery_hash = ? WHERE id = ?').bind(hash, userId).run()
+
+export async function createResetRequest(db, userId) {
+  const membership = await db
+    .prepare(
+      `SELECT g.teacher_id
+         FROM students s JOIN groups g ON g.id = s.group_id
+        WHERE s.user_id = ? AND s.archived = 0
+        ORDER BY s.id LIMIT 1`
+    )
+    .bind(userId)
+    .first()
+  if (!membership) return null
+
+  const pending = await db
+    .prepare("SELECT id FROM reset_requests WHERE user_id = ? AND status = 'pending'")
+    .bind(userId)
+    .first()
+  if (pending) return { teacherId: membership.teacher_id }
+
+  await db
+    .prepare('INSERT INTO reset_requests (user_id, teacher_id) VALUES (?, ?)')
+    .bind(userId, membership.teacher_id)
+    .run()
+  return { teacherId: membership.teacher_id }
+}
+
+export async function listResetRequests(db, teacherId) {
+  const { results } = await db
+    .prepare(
+      `SELECT r.id, r.created_at, u.name AS student_name, u.email AS student_email
+         FROM reset_requests r JOIN users u ON u.id = r.user_id
+        WHERE r.teacher_id = ? AND r.status = 'pending'
+        ORDER BY r.id DESC`
+    )
+    .bind(teacherId)
+    .all()
+  return results
+}
+
+export async function resolveResetRequest(db, teacherId, requestId, passwordHash) {
+  const request = await db
+    .prepare(
+      "SELECT id, user_id FROM reset_requests WHERE id = ? AND teacher_id = ? AND status = 'pending'"
+    )
+    .bind(requestId, teacherId)
+    .first()
+  if (!request) return null
+
+  await db
+    .prepare('UPDATE users SET password_hash = ?, must_change = 1 WHERE id = ?')
+    .bind(passwordHash, request.user_id)
+    .run()
+  await db
+    .prepare(
+      "UPDATE reset_requests SET status = 'done', resolved_at = datetime('now') WHERE user_id = ? AND status = 'pending'"
+    )
+    .bind(request.user_id)
+    .run()
+  return { userId: request.user_id }
 }
 
 /* ---------- grades ---------- */
@@ -64,13 +142,18 @@ export async function listGroups(db, teacherId) {
 export async function createGroup(db, teacherId, { name, gradeId, fee }) {
   let code = randomCode(6)
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const existing = await db.prepare('SELECT id FROM groups WHERE join_code = ?').bind(code).first()
+    const existing = await db
+      .prepare('SELECT id FROM groups WHERE join_code = ?')
+      .bind(code)
+      .first()
     if (!existing) break
     code = randomCode(6)
   }
 
   const info = await db
-    .prepare('INSERT INTO groups (teacher_id, grade_id, name, join_code, fee) VALUES (?, ?, ?, ?, ?)')
+    .prepare(
+      'INSERT INTO groups (teacher_id, grade_id, name, join_code, fee) VALUES (?, ?, ?, ?, ?)'
+    )
     .bind(teacherId, gradeId || null, name, code, fee)
     .run()
 
@@ -89,7 +172,11 @@ const studentColumns = `
   CASE WHEN p.paid_at IS NOT NULL THEN 1 ELSE 0 END AS paid
 `
 
-export async function listStudents(db, teacherId, { groupId = null, gradeId = null, month = monthOf() } = {}) {
+export async function listStudents(
+  db,
+  teacherId,
+  { groupId = null, gradeId = null, month = monthOf() } = {}
+) {
   const { results } = await db
     .prepare(
       `SELECT ${studentColumns}
@@ -325,7 +412,8 @@ export async function joinGroup(db, user, code) {
       .prepare('UPDATE students SET user_id = ? WHERE id = ? AND user_id IS NULL')
       .bind(user.id, personal.id)
       .run()
-    if (!claimed.meta || claimed.meta.changes === 0) return { error: 'الكود ده مستخدم بالفعل، كلم المدرّس' }
+    if (!claimed.meta || claimed.meta.changes === 0)
+      return { error: 'الكود ده مستخدم بالفعل، كلم المدرّس' }
     return { group: { id: personal.group_id, name: personal.group_name } }
   }
 
@@ -351,7 +439,10 @@ export async function joinGroup(db, user, code) {
     .first()
 
   if (unclaimed) {
-    await db.prepare('UPDATE students SET user_id = ? WHERE id = ?').bind(user.id, unclaimed.id).run()
+    await db
+      .prepare('UPDATE students SET user_id = ? WHERE id = ?')
+      .bind(user.id, unclaimed.id)
+      .run()
   } else {
     await db
       .prepare(

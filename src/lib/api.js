@@ -23,12 +23,23 @@ export const api = {
   me: () => request('/auth/me'),
   login: (email, password) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-  register: (payload) => request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+  register: (payload) =>
+    request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   logout: () => request('/auth/logout', { method: 'POST' }),
+  forgot: (email) => request('/auth/forgot', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetWithCode: (payload) =>
+    request('/auth/reset-with-code', { method: 'POST', body: JSON.stringify(payload) }),
+  changePassword: (payload) =>
+    request('/auth/change-password', { method: 'POST', body: JSON.stringify(payload) }),
+  recoveryCode: () => request('/auth/recovery-code', { method: 'POST' }),
+  resetRequests: () => request('/teacher/reset-requests'),
+  resolveReset: (id) => request('/teacher/reset-requests/' + id + '/resolve', { method: 'POST' }),
 
   teacherOverview: (params = {}) => request('/teacher/overview' + qs(params)),
-  createGrade: (grade) => request('/teacher/grades', { method: 'POST', body: JSON.stringify(grade) }),
-  createGroup: (group) => request('/teacher/groups', { method: 'POST', body: JSON.stringify(group) }),
+  createGrade: (grade) =>
+    request('/teacher/grades', { method: 'POST', body: JSON.stringify(grade) }),
+  createGroup: (group) =>
+    request('/teacher/groups', { method: 'POST', body: JSON.stringify(group) }),
   addStudent: (student) =>
     request('/teacher/students', { method: 'POST', body: JSON.stringify(student) }),
   updateStudent: (id, patch) =>

@@ -2,13 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import AppShell from '../components/AppShell.jsx'
 import Toast from '../components/Toast.jsx'
-import {
-  CardIcon,
-  CheckIcon,
-  DashboardIcon,
-  GroupsIcon,
-  UsersIcon
-} from '../components/icons.jsx'
+import { CardIcon, CheckIcon, DashboardIcon, GroupsIcon, UsersIcon } from '../components/icons.jsx'
 import DashboardPage from './DashboardPage.jsx'
 import StudentsPage from './StudentsPage.jsx'
 import AttendancePage from './AttendancePage.jsx'
@@ -26,13 +20,16 @@ const NAV = [
 export default function TeacherApp({ user, onLogout }) {
   const [page, setPage] = useState('dashboard')
   const [data, setData] = useState(null)
+  const [requests, setRequests] = useState([])
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const timer = useRef(null)
 
   const load = useCallback(async () => {
     try {
-      setData(await api.teacherOverview())
+      const [overview, resetList] = await Promise.all([api.teacherOverview(), api.resetRequests()])
+      setData(overview)
+      setRequests(resetList.requests)
       setError('')
     } catch (loadError) {
       setError(loadError.message)
@@ -59,7 +56,7 @@ export default function TeacherApp({ user, onLogout }) {
     groups: ['المجموعات', 'كل مجموعة ليها كود يدخل بيه الطلاب']
   }
   const [title, subtitle] = titles[page]
-  const shared = { data, reload: load, notify }
+  const shared = { data, reload: load, notify, requests }
 
   return (
     <AppShell

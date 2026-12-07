@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { api } from '../lib/api.js'
 import { CloseIcon, LogoMark, LogoutIcon, UserIcon } from './icons.jsx'
 
 function NavButton({ item, active, onClick, compact }) {
@@ -27,6 +28,49 @@ export default function AppShell({
   children
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [passwords, setPasswords] = useState({ current: '', next: '' })
+  const [settingsError, setSettingsError] = useState('')
+  const [recoveryCode, setRecoveryCode] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const openSettings = () => {
+    setMenuOpen(false)
+    setSettingsOpen(true)
+    setSettingsError('')
+    setRecoveryCode('')
+  }
+
+  const savePassword = async (event) => {
+    event.preventDefault()
+    setSettingsError('')
+    setBusy(true)
+    try {
+      await api.changePassword({
+        currentPassword: passwords.current,
+        newPassword: passwords.next
+      })
+      setPasswords({ current: '', next: '' })
+      setSettingsError('الباسورد اتغيّر')
+    } catch (saveError) {
+      setSettingsError(saveError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const makeRecoveryCode = async () => {
+    setSettingsError('')
+    setBusy(true)
+    try {
+      const data = await api.recoveryCode()
+      setRecoveryCode(data.code)
+    } catch (codeError) {
+      setSettingsError(codeError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="app">
@@ -53,16 +97,11 @@ export default function AppShell({
 
         <div className="side-foot">
           <div className="account">
-            <div className="account-text">
+            <button type="button" className="account-text account-btn" onClick={openSettings}>
               <b>{user.name}</b>
               <span>{user.email}</span>
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onLogout}
-              aria-label="تسجيل الخروج"
-            >
+            </button>
+            <button type="button" className="icon-btn" onClick={onLogout} aria-label="تسجيل الخروج">
               <LogoutIcon />
             </button>
           </div>
@@ -117,10 +156,83 @@ export default function AppShell({
                 <CloseIcon />
               </button>
             </div>
+            <button type="button" className="btn btn-secondary btn-block" onClick={openSettings}>
+              <UserIcon />
+              إعدادات الحساب
+            </button>
             <button type="button" className="btn btn-secondary btn-block" onClick={onLogout}>
               <LogoutIcon />
               تسجيل الخروج
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {settingsOpen ? (
+        <div className="sheet-backdrop is-dialog" onClick={() => setSettingsOpen(false)}>
+          <div className="sheet" onClick={(event) => event.stopPropagation()}>
+            <div className="sheet-head">
+              <div>
+                <b>إعدادات الحساب</b>
+                <span>{user.email}</span>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setSettingsOpen(false)}>
+                <CloseIcon />
+              </button>
+            </div>
+
+            <form className="sheet-form" onSubmit={savePassword}>
+              <div className="field">
+                <span>الباسورد الحالي</span>
+                <input
+                  type="password"
+                  value={passwords.current}
+                  onChange={(event) => setPasswords({ ...passwords, current: event.target.value })}
+                  dir="ltr"
+                  autoComplete="current-password"
+                />
+              </div>
+              <div className="field">
+                <span>الباسورد الجديد</span>
+                <input
+                  type="password"
+                  value={passwords.next}
+                  onChange={(event) => setPasswords({ ...passwords, next: event.target.value })}
+                  placeholder="8 حروف على الأقل"
+                  dir="ltr"
+                  autoComplete="new-password"
+                />
+              </div>
+              <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+                {busy ? 'لحظة…' : 'تغيير الباسورد'}
+              </button>
+            </form>
+
+            {user.role === 'teacher' ? (
+              <div className="sheet-form">
+                <div className="card-head">
+                  <div>
+                    <b>كود الاسترجاع</b>
+                    <span className="muted">بيظهر مرة واحدة، خليه معاك لو نسيت الباسورد</span>
+                  </div>
+                </div>
+                {recoveryCode ? (
+                  <div className="code-box">
+                    <code dir="ltr">{recoveryCode}</code>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-block"
+                  onClick={makeRecoveryCode}
+                  disabled={busy}
+                >
+                  {recoveryCode ? 'اعمل كود جديد' : 'اعمل كود استرجاع'}
+                </button>
+              </div>
+            ) : null}
+
+            {settingsError ? <div className="alert">{settingsError}</div> : null}
           </div>
         </div>
       ) : null}

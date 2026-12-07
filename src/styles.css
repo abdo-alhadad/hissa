@@ -327,7 +327,9 @@ select {
   background: var(--surface);
   color: var(--text);
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .field input:focus,
@@ -837,7 +839,9 @@ select {
   border-radius: var(--radius-sm);
   margin-bottom: 8px;
   background: var(--surface);
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .roster-row.is-present {
@@ -991,7 +995,9 @@ select {
   font-size: 13.5px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
   z-index: 40;
 }
 
@@ -1022,6 +1028,8 @@ select {
 
 .sheet {
   width: 100%;
+  max-height: 92vh;
+  overflow-y: auto;
   padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-radius: 16px 16px 0 0;
@@ -1325,4 +1333,95 @@ select {
   font-size: 10.5px;
   font-weight: 500;
   vertical-align: middle;
+}
+
+/* ---------- password recovery ---------- */
+
+.auth-note {
+  margin: -4px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.auth-done {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(37, 99, 235, 0.14);
+  color: #9db9f5;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.link-center {
+  display: block;
+  margin: 14px auto 0;
+}
+
+.account-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sheet-form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.sheet-form .card-head {
+  margin: 0;
+}
+
+.code-box,
+.temp-pass code {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 17px;
+  letter-spacing: 2px;
+  color: var(--text);
+}
+
+.temp-pass {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(37, 99, 235, 0.12);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+@media (min-width: 901px) {
+  .sheet-backdrop.is-dialog {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sheet-backdrop.is-dialog .sheet {
+    max-width: 460px;
+    max-height: 86vh;
+    overflow-y: auto;
+    border-radius: 16px;
+  }
+}
+
+.sheet-form .card-head span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
 }

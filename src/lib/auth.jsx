@@ -32,8 +32,14 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
+  const refresh = async () => {
+    const data = await api.me()
+    setUser(data.user)
+    return data.user
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh }}>
       {children}
     </AuthContext.Provider>
   )

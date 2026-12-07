@@ -13,6 +13,7 @@ import {
   currentUser,
   destroySession,
   hashPassword,
+  randomPassword,
   verifyPassword
 } from './auth.js'
 import {
@@ -20,9 +21,14 @@ import {
   collectPayment,
   createGrade,
   createGroup,
+  createResetRequest,
   createUser,
   findUserByEmail,
   joinGroup,
+  listResetRequests,
+  resolveResetRequest,
+  setPassword,
+  setRecoveryHash,
   listGrades,
   listGroups,
   listSessions,
@@ -92,13 +98,48 @@ async function route(request, env, url, path) {
     }
 
     const token = await createSession(db, account.id)
-    const user = { id: account.id, name: account.name, email: account.email, role: account.role }
+    const user = {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      role: account.role,
+      must_change: account.must_change
+    }
     return json({ user }, 200, { 'set-cookie': sessionCookie(token, SESSION_MAX_AGE) })
   }
 
   if (path === '/api/auth/logout' && method === 'POST') {
     await destroySession(request, db)
     return json({ ok: true }, 200, { 'set-cookie': clearedCookie() })
+  }
+
+  if (path === '/api/auth/forgot' && method === 'POST') {
+    const body = await request.json().catch(() => ({}))
+    const email = (body.email || '').trim().toLowerCase()
+    if (EMAIL_PATTERN.test(email)) {
+      const account = await findUserByEmail(db, email)
+      if (account && account.role === 'student') await createResetRequest(db, account.id)
+    }
+    return json({ ok: true })
+  }
+
+  if (path === '/api/auth/reset-with-code' && method === 'POST') {
+    const body = await request.json().catch(() => ({}))
+    const email = (body.email || '').trim().toLowerCase()
+    const code = (body.code || '').trim().toUpperCase()
+    const newPassword = body.newPassword || ''
+    if (newPassword.length < 8) return badRequest('الباسورد الجديد لازم 8 حروف على الأقل')
+
+    const account = await findUserByEmail(db, email)
+    if (!account || !account.recovery_hash) return badRequest('الإيميل أو كود الاسترجاع مش صح')
+    if (!(await verifyPassword(code, account.recovery_hash))) {
+      return badRequest('الإيميل أو كود الاسترجاع مش صح')
+    }
+
+    await setPassword(db, account.id, await hashPassword(newPassword))
+    await setRecoveryHash(db, account.id, null)
+    await db.prepare('DELETE FROM auth_sessions WHERE user_id = ?').bind(account.id).run()
+    return json({ ok: true })
   }
 
   if (path === '/api/auth/me' && method === 'GET') {
@@ -108,6 +149,44 @@ async function route(request, env, url, path) {
 
   const user = await currentUser(request, db)
   if (!user) return unauthorized()
+
+  if (path === '/api/auth/change-password' && method === 'POST') {
+    const body = await request.json().catch(() => ({}))
+    const currentPassword = body.currentPassword || ''
+    const newPassword = body.newPassword || ''
+    if (newPassword.length < 8) return badRequest('الباسورد الجديد لازم 8 حروف على الأقل')
+
+    const account = await findUserByEmail(db, user.email)
+    if (!(await verifyPassword(currentPassword, account.password_hash))) {
+      return badRequest('الباسورد الحالي مش صح')
+    }
+
+    await setPassword(db, user.id, await hashPassword(newPassword))
+    return json({ ok: true })
+  }
+
+  if (path === '/api/auth/recovery-code' && method === 'POST') {
+    const code = randomPassword(10)
+    await setRecoveryHash(db, user.id, await hashPassword(code))
+    return json({ code })
+  }
+
+  if (path === '/api/teacher/reset-requests' && method === 'GET' && user.role === 'teacher') {
+    return json({ requests: await listResetRequests(db, user.id) })
+  }
+
+  const resetMatch = path.match(/^\/api\/teacher\/reset-requests\/(\d+)\/resolve$/)
+  if (resetMatch && method === 'POST' && user.role === 'teacher') {
+    const tempPassword = randomPassword(8)
+    const resolved = await resolveResetRequest(
+      db,
+      user.id,
+      Number(resetMatch[1]),
+      await hashPassword(tempPassword)
+    )
+    if (!resolved) return badRequest('الطلب مش موجود')
+    return json({ tempPassword })
+  }
 
   if (path === '/api/teacher/overview' && method === 'GET' && user.role === 'teacher') {
     const groupId = url.searchParams.get('groupId')
