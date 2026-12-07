@@ -2,7 +2,10 @@
 
 تطبيق ويب لمدرّس الدروس الخصوصية: حسابات، مراحل وصفوف، مجموعات بكود دخول، طلاب بكود شخصي، حضور، ومدفوعات بسعر يحدده المدرّس.
 
-**الموقع:** https://hissa.maracana-coffee.workers.dev
+## Live demo
+
+- **الموقع:** https://hissa.maracana-coffee.workers.dev
+- **LinkedIn post:** https://lnkd.in/p/ebcR3Wxm
 
 ## المزايا
 
@@ -46,8 +49,8 @@ public/         manifest وservice worker وأيقونات PWA
 
 ## حساب تجريبي
 
-- مدرّس: `demo@hissa.app` / `hissa1234`
-- طالب: `abdo@hissa.app` / `student1234`
+- مدرّس: `abdo@hissa.app` / `hissa1234`
+- طالب: `abdo.student@hissa.app` / `student1234`
 
 ## التقنيات
 

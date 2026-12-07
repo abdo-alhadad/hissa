@@ -1,4 +1,4 @@
-const CACHE = 'hissa-v1'
+const CACHE = 'hissa-v2'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
