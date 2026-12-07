@@ -1,0 +1,14 @@
+name = "hissa"
+main = "api/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hissa"
+database_id = "e8950685-0863-470c-a75f-c768ba1de396"

@@ -1,0 +1,25 @@
+{
+  "name": "hissa",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "worker": "wrangler dev",
+    "db:local": "wrangler d1 execute hissa --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute hissa --remote --file=schema.sql",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "playwright": "^1.65.2",
+    "vite": "^5.4.11",
+    "wrangler": "^3.99.0"
+  }
+}
