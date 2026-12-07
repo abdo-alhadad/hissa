@@ -1,6 +1,6 @@
 # Hissa: Tutor Lesson Manager
 
-حِصّة (Hissa) is a small app for a private tutor to run the day-to-day: students, attendance and monthly payments. Plain HTML, CSS and JavaScript, no frameworks and no build step. Everything is saved in the browser with `localStorage`.
+Hissa is a small app for a private tutor to run the day-to-day: students, attendance and monthly payments. Plain HTML, CSS and JavaScript, no frameworks and no build step. Everything is saved in the browser with `localStorage`.
 
 ![Hissa dashboard](screenshot.png)
 
