@@ -5,7 +5,7 @@ Hissa is a small app for a private tutor to run the day-to-day: students, attend
 This is the full-stack version. The front end is React (Vite), the API is JavaScript on a Cloudflare Worker, and the data lives in a real Cloudflare D1 (SQLite) database, so it survives a reload and shows up on any device.
 
 - **Live demo:** <https://hissa.maracana-coffee.workers.dev>
-- **Demo video:** [demo.mp4](demo.mp4) (48 seconds, no audio, Arabic captions)
+- **Demo video:** [demo.mp4](demo.mp4) (45 seconds, no audio, no captions)
 
 ![Hissa dashboard](screenshot.png)
 
@@ -72,7 +72,7 @@ npm run deploy                        # vite build + wrangler deploy
 | `schema.sql` | Tables, indexes and the sample data |
 | `wrangler.toml` | Worker name, static assets binding and the D1 binding |
 | `screenshot.png` | Screenshot of the dashboard |
-| `demo.mp4` | 48-second screen recording, including a reload that proves the data is on the server |
+| `demo.mp4` | 45-second screen recording, including a reload that proves the data is on the server |
 
 ## Notes
 
