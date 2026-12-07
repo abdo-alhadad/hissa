@@ -52,7 +52,7 @@ export default function TeacherApp({ user, onLogout }) {
   }
 
   const titles = {
-    dashboard: ['أهلاً ' + user.name.split(' ').slice(0, 2).join(' '), 'دي صورة سريعة لشغل الشهر'],
+    dashboard: ['أهلاً ' + user.name, 'دي صورة سريعة لشغل الشهر'],
     students: ['الطلاب', data ? data.summary.students + ' طالب مسجل عندك' : ''],
     attendance: ['الحضور', 'سجّل حضور الحصة في نص دقيقة'],
     payments: ['المدفوعات', 'التحصيل الشهري لكل طالب'],

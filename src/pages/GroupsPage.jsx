@@ -6,6 +6,8 @@ import { api } from '../lib/api.js'
 
 export default function GroupsPage({ data, reload, notify }) {
   const [form, setForm] = useState({ name: '', gradeId: '', fee: '400' })
+  const [gradeOpen, setGradeOpen] = useState(false)
+  const [gradeForm, setGradeForm] = useState({ stage: 'ثانوي', name: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -28,6 +30,22 @@ export default function GroupsPage({ data, reload, notify }) {
       notify('تم إنشاء المجموعة')
     } catch (submitError) {
       setError(submitError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const addGrade = async (event) => {
+    event.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      await api.createGrade({ stage: gradeForm.stage, name: gradeForm.name.trim() })
+      setGradeForm({ stage: gradeForm.stage, name: '' })
+      await reload()
+      notify('تم إضافة الصف')
+    } catch (gradeError) {
+      setError(gradeError.message)
     } finally {
       setBusy(false)
     }
@@ -77,6 +95,39 @@ export default function GroupsPage({ data, reload, notify }) {
           </button>
         </form>
         {error ? <div className="alert">{error}</div> : null}
+
+        <div className="grade-block">
+          <button type="button" className="link" onClick={() => setGradeOpen(!gradeOpen)}>
+            {gradeOpen ? 'إغلاق' : 'إضافة صف مخصّص'}
+          </button>
+          {gradeOpen ? (
+            <form className="inline-form grade-form" onSubmit={addGrade}>
+              <div className="field">
+                <span>المرحلة</span>
+                <select
+                  value={gradeForm.stage}
+                  onChange={(event) => setGradeForm({ ...gradeForm, stage: event.target.value })}
+                >
+                  <option value="ابتدائي">ابتدائي</option>
+                  <option value="إعدادي">إعدادي</option>
+                  <option value="ثانوي">ثانوي</option>
+                </select>
+              </div>
+              <div className="field">
+                <span>اسم الصف</span>
+                <input
+                  value={gradeForm.name}
+                  onChange={(event) => setGradeForm({ ...gradeForm, name: event.target.value })}
+                  placeholder="مثال: تانية ثانوي — علمي"
+                />
+              </div>
+              <button type="submit" className="btn btn-secondary" disabled={busy}>
+                <PlusIcon />
+                إضافة الصف
+              </button>
+            </form>
+          ) : null}
+        </div>
       </section>
 
       {data.groups.length ? (

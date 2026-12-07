@@ -196,7 +196,10 @@ export default function StudentsPage({ data, reload, notify }) {
                 <tr key={student.id}>
                   <td data-label="الطالب">
                     <div className="cell-main">
-                      <b>{student.name}</b>
+                      <b>
+                        {student.name}
+                        {student.joined ? <span className="new-badge">جديد</span> : null}
+                      </b>
                       <span className="student-code">{student.code}</span>
                     </div>
                   </td>

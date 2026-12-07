@@ -40,7 +40,7 @@ export default function DashboardPage({ data, onNavigate }) {
           icon={ClockIcon}
           label="متبقي الشهر"
           value={<Money value={Math.max(0, summary.expected - summary.income)} />}
-          note={<span className="inline-num">{summary.sessions} حصة مسجلة</span>}
+          note={summary.expected - summary.income > 0 ? 'لسه متحصل' : 'اتحصل بالكامل'}
           tone={summary.expected - summary.income > 0 ? 'warn' : 'ok'}
         />
       </section>

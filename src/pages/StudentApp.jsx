@@ -61,9 +61,10 @@ export default function StudentApp({ user, onLogout }) {
       onNavigate={() => {}}
       user={user}
       onLogout={onLogout}
-      title={'أهلاً ' + user.name.split(' ').slice(0, 2).join(' ')}
+      title={'أهلاً ' + user.name}
       subtitle="متابعة حضورك ودفعك"
     >
+      {!data || data.memberships.length === 0 ? (
       <section className="card">
         <div className="card-head">
           <div>
@@ -88,6 +89,7 @@ export default function StudentApp({ user, onLogout }) {
         </form>
         {error ? <div className="alert">{error}</div> : null}
       </section>
+      ) : null}
 
       {!data ? (
         <div className="loading-block">
@@ -105,6 +107,10 @@ export default function StudentApp({ user, onLogout }) {
                 <StatusBadge tone={item.paid ? 'ok' : 'warn'} dot>
                   {item.paid ? 'دفعت' : 'مستحق'}
                 </StatusBadge>
+              </div>
+              <div className="student-code-row">
+                <span>كودك الشخصي</span>
+                <code dir="ltr">{item.code}</code>
               </div>
               <div className="mini-stats">
                 <div>
