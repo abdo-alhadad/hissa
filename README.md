@@ -36,7 +36,7 @@ Then open <http://localhost:8000>. Opening `index.html` directly in the browser 
 | `style.css` | All styles (RTL Arabic layout) |
 | `app.js` | State, rendering, localStorage, the attendance chart |
 | `screenshot.png` | Screenshot of the dashboard |
-| `demo.mp4` | 42-second screen recording of the app in use |
+| `demo.mp4` | 35-second screen recording of the app in use |
 
 ## Notes
 
