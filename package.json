@@ -19,6 +19,7 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
     "playwright": "^1.65.2",
+    "prettier": "^3.10.2",
     "vite": "^5.4.11",
     "wrangler": "^3.99.0"
   }

@@ -1,23 +1,66 @@
 -- Hissa schema for Cloudflare D1 (SQLite).
--- Run with: npx wrangler d1 execute hissa --remote --file=schema.sql
+-- Apply with: npx wrangler d1 execute hissa --remote --file=schema.sql
 
+DROP TABLE IF EXISTS auth_sessions;
 DROP TABLE IF EXISTS attendance;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS payments;
 DROP TABLE IF EXISTS students;
+DROP TABLE IF EXISTS groups;
+DROP TABLE IF EXISTS grades;
+DROP TABLE IF EXISTS users;
+
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('teacher', 'student')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- A grade is one school year (ابتدائي أول ... ثانوي تالت).
+-- teacher_id NULL means it ships with the app; otherwise the teacher added it.
+CREATE TABLE grades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  teacher_id INTEGER REFERENCES users(id),
+  stage TEXT NOT NULL,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX idx_grades_unique ON grades(COALESCE(teacher_id, 0), name);
+
+CREATE TABLE groups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  teacher_id INTEGER NOT NULL REFERENCES users(id),
+  grade_id INTEGER REFERENCES grades(id),
+  name TEXT NOT NULL,
+  join_code TEXT NOT NULL UNIQUE,
+  fee INTEGER NOT NULL DEFAULT 400,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 CREATE TABLE students (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  teacher_id INTEGER NOT NULL REFERENCES users(id),
+  group_id INTEGER NOT NULL REFERENCES groups(id),
+  grade_id INTEGER REFERENCES grades(id),
+  user_id INTEGER REFERENCES users(id),
   name TEXT NOT NULL,
   phone TEXT,
-  group_name TEXT NOT NULL,
+  age INTEGER,
+  code TEXT NOT NULL UNIQUE,
   fee INTEGER NOT NULL DEFAULT 400,
+  archived INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  group_name TEXT NOT NULL,
+  teacher_id INTEGER NOT NULL REFERENCES users(id),
+  group_id INTEGER NOT NULL REFERENCES groups(id),
   date TEXT NOT NULL,
   present_count INTEGER NOT NULL DEFAULT 0,
   total_count INTEGER NOT NULL DEFAULT 0
@@ -33,43 +76,42 @@ CREATE TABLE attendance (
 CREATE TABLE payments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   student_id INTEGER NOT NULL REFERENCES students(id),
+  group_id INTEGER NOT NULL REFERENCES groups(id),
   month TEXT NOT NULL,
   amount INTEGER NOT NULL,
   paid_at TEXT,
   UNIQUE (student_id, month)
 );
 
+CREATE TABLE auth_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_groups_teacher ON groups(teacher_id);
+CREATE INDEX idx_groups_grade ON groups(grade_id);
+CREATE INDEX idx_students_teacher ON students(teacher_id);
+CREATE INDEX idx_students_group ON students(group_id);
+CREATE INDEX idx_students_grade ON students(grade_id);
+CREATE INDEX idx_students_user ON students(user_id);
+CREATE INDEX idx_sessions_teacher ON sessions(teacher_id);
 CREATE INDEX idx_attendance_student ON attendance(student_id);
 CREATE INDEX idx_attendance_session ON attendance(session_id);
 CREATE INDEX idx_payments_month ON payments(month);
 
-INSERT INTO students (id, name, phone, group_name, fee) VALUES (1, 'أحمد سامي', '01012345678', 'مجموعة السبت', 400);
-INSERT INTO students (id, name, phone, group_name, fee) VALUES (2, 'مريم خالد', '01198765432', 'مجموعة السبت', 400);
-INSERT INTO students (id, name, phone, group_name, fee) VALUES (3, 'يوسف عادل', '01234567891', 'مجموعة السبت', 400);
-INSERT INTO students (id, name, phone, group_name, fee) VALUES (4, 'نور الدين', '01099887766', 'مجموعة الاثنين', 450);
-INSERT INTO students (id, name, phone, group_name, fee) VALUES (5, 'سلمى محمود', '01144556677', 'مجموعة الاثنين', 450);
-INSERT INTO students (id, name, phone, group_name, fee) VALUES (6, 'كريم فتحي', '01277889900', 'مجموعة الأربع', 350);
-
-INSERT INTO sessions (id, group_name, date, present_count, total_count) VALUES (1, 'مجموعة السبت', date('now', '-21 day'), 3, 3);
-INSERT INTO attendance (session_id, student_id, present) VALUES (1, 1, 1);
-INSERT INTO attendance (session_id, student_id, present) VALUES (1, 2, 1);
-INSERT INTO attendance (session_id, student_id, present) VALUES (1, 3, 1);
-INSERT INTO sessions (id, group_name, date, present_count, total_count) VALUES (2, 'مجموعة الاثنين', date('now', '-17 day'), 2, 2);
-INSERT INTO attendance (session_id, student_id, present) VALUES (2, 4, 1);
-INSERT INTO attendance (session_id, student_id, present) VALUES (2, 5, 1);
-INSERT INTO sessions (id, group_name, date, present_count, total_count) VALUES (3, 'مجموعة الأربع', date('now', '-14 day'), 1, 1);
-INSERT INTO attendance (session_id, student_id, present) VALUES (3, 6, 1);
-INSERT INTO sessions (id, group_name, date, present_count, total_count) VALUES (4, 'مجموعة السبت', date('now', '-10 day'), 2, 3);
-INSERT INTO attendance (session_id, student_id, present) VALUES (4, 1, 1);
-INSERT INTO attendance (session_id, student_id, present) VALUES (4, 2, 0);
-INSERT INTO attendance (session_id, student_id, present) VALUES (4, 3, 1);
-INSERT INTO sessions (id, group_name, date, present_count, total_count) VALUES (5, 'مجموعة الاثنين', date('now', '-5 day'), 1, 2);
-INSERT INTO attendance (session_id, student_id, present) VALUES (5, 4, 0);
-INSERT INTO attendance (session_id, student_id, present) VALUES (5, 5, 1);
-INSERT INTO sessions (id, group_name, date, present_count, total_count) VALUES (6, 'مجموعة الأربع', date('now', '-2 day'), 1, 1);
-INSERT INTO attendance (session_id, student_id, present) VALUES (6, 6, 1);
-
--- three students already paid this month
-INSERT INTO payments (student_id, month, amount, paid_at) VALUES (1, strftime('%Y-%m','now'), 400, datetime('now'));
-INSERT INTO payments (student_id, month, amount, paid_at) VALUES (2, strftime('%Y-%m','now'), 400, datetime('now'));
-INSERT INTO payments (student_id, month, amount, paid_at) VALUES (4, strftime('%Y-%m','now'), 450, datetime('now'));
+INSERT INTO grades (teacher_id, stage, name, position) VALUES
+  (NULL, 'ابتدائي', 'ابتدائي أول', 1),
+  (NULL, 'ابتدائي', 'ابتدائي تاني', 2),
+  (NULL, 'ابتدائي', 'ابتدائي تالت', 3),
+  (NULL, 'ابتدائي', 'ابتدائي رابع', 4),
+  (NULL, 'ابتدائي', 'ابتدائي خامس', 5),
+  (NULL, 'ابتدائي', 'ابتدائي سادس', 6),
+  (NULL, 'إعدادي', 'إعدادي أول', 7),
+  (NULL, 'إعدادي', 'إعدادي تاني', 8),
+  (NULL, 'إعدادي', 'إعدادي تالت', 9),
+  (NULL, 'ثانوي', 'أولى ثانوي', 10),
+  (NULL, 'ثانوي', 'تانية ثانوي', 11),
+  (NULL, 'ثانوي', 'تالتة ثانوي', 12);

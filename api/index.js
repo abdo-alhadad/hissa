@@ -1,17 +1,40 @@
-// Hissa API: Cloudflare Worker + D1 (SQLite).
-// The same Worker also serves the built React app from the ASSETS binding,
-// so the front end and the API live on one origin.
+import {
+  badRequest,
+  clearedCookie,
+  json,
+  monthOf,
+  notFound,
+  sessionCookie,
+  unauthorized
+} from './http.js'
+import {
+  SESSION_MAX_AGE,
+  createSession,
+  currentUser,
+  destroySession,
+  hashPassword,
+  verifyPassword
+} from './auth.js'
+import {
+  addStudent,
+  collectPayment,
+  createGrade,
+  createGroup,
+  createUser,
+  findUserByEmail,
+  joinGroup,
+  listGrades,
+  listGroups,
+  listSessions,
+  listStudents,
+  saveAttendance,
+  studentMemberships,
+  teacherSummary,
+  updateStudent
+} from './queries.js'
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store'
-    }
-  })
-
-const monthOf = (date = new Date()) => date.toISOString().slice(0, 7)
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const STAGES = ['ابتدائي', 'إعدادي', 'ثانوي']
 
 export default {
   async fetch(request, env) {
@@ -22,164 +45,179 @@ export default {
       return env.ASSETS.fetch(request)
     }
 
-    const db = env.DB
-    const method = request.method
-
     try {
-      if (path === '/api/health') {
-        const row = await db.prepare('SELECT COUNT(*) AS students FROM students').first()
-        return json({ ok: true, db: 'd1', students: row.students })
-      }
-
-      if (path === '/api/students' && method === 'GET') {
-        const month = url.searchParams.get('month') || monthOf()
-        const { results } = await db
-          .prepare(
-            `SELECT s.id, s.name, s.phone, s.group_name, s.fee, s.created_at,
-                    (SELECT COUNT(*) FROM attendance a WHERE a.student_id = s.id AND a.present = 1) AS present,
-                    (SELECT COUNT(*) FROM attendance a WHERE a.student_id = s.id) AS total,
-                    CASE WHEN p.paid_at IS NOT NULL THEN 1 ELSE 0 END AS paid
-             FROM students s
-             LEFT JOIN payments p ON p.student_id = s.id AND p.month = ?
-             ORDER BY s.id`
-          )
-          .bind(month)
-          .all()
-        return json(results)
-      }
-
-      if (path === '/api/students' && method === 'POST') {
-        const body = await request.json().catch(() => ({}))
-        const name = (body.name || '').trim()
-        if (!name) return json({ error: 'name is required' }, 400)
-        const fee = Number(body.fee) || 400
-        const info = await db
-          .prepare('INSERT INTO students (name, phone, group_name, fee) VALUES (?, ?, ?, ?)')
-          .bind(name, (body.phone || '').trim(), body.group || 'مجموعة السبت', fee)
-          .run()
-        const student = await db
-          .prepare('SELECT * FROM students WHERE id = ?')
-          .bind(info.meta.last_row_id)
-          .first()
-        return json(student, 201)
-      }
-
-      const studentMatch = path.match(/^\/api\/students\/(\d+)$/)
-      if (studentMatch && method === 'DELETE') {
-        const id = Number(studentMatch[1])
-        await db.batch([
-          db.prepare('DELETE FROM attendance WHERE student_id = ?').bind(id),
-          db.prepare('DELETE FROM payments WHERE student_id = ?').bind(id),
-          db.prepare('DELETE FROM students WHERE id = ?').bind(id)
-        ])
-        return json({ ok: true, id })
-      }
-
-      if (path === '/api/groups' && method === 'GET') {
-        const { results } = await db
-          .prepare('SELECT DISTINCT group_name FROM students ORDER BY group_name')
-          .all()
-        return json(results.map((r) => r.group_name))
-      }
-
-      if (path === '/api/attendance' && method === 'POST') {
-        const body = await request.json().catch(() => ({}))
-        const presentIds = Array.isArray(body.presentIds) ? body.presentIds.map(Number) : []
-        const group = body.group
-        if (!group) return json({ error: 'group is required' }, 400)
-        const { results: roster } = await db
-          .prepare('SELECT id FROM students WHERE group_name = ?')
-          .bind(group)
-          .all()
-        if (!roster.length) return json({ error: 'no students in this group' }, 400)
-        const date = body.date || new Date().toISOString().slice(0, 10)
-        const session = await db
-          .prepare('INSERT INTO sessions (group_name, date, present_count, total_count) VALUES (?, ?, ?, ?)')
-          .bind(group, date, presentIds.length, roster.length)
-          .run()
-        const sessionId = session.meta.last_row_id
-        await db.batch(
-          roster.map((s) =>
-            db
-              .prepare('INSERT INTO attendance (session_id, student_id, present) VALUES (?, ?, ?)')
-              .bind(sessionId, s.id, presentIds.includes(s.id) ? 1 : 0)
-          )
-        )
-        return json({ id: sessionId, present: presentIds.length, total: roster.length }, 201)
-      }
-
-      if (path === '/api/sessions' && method === 'GET') {
-        const { results } = await db
-          .prepare('SELECT id, group_name, date, present_count, total_count FROM sessions ORDER BY date DESC, id DESC LIMIT 12')
-          .all()
-        return json(results)
-      }
-
-      if (path === '/api/payments' && method === 'GET') {
-        const month = url.searchParams.get('month') || monthOf()
-        const { results } = await db
-          .prepare(
-            `SELECT s.id, s.name, s.group_name, s.fee,
-                    CASE WHEN p.paid_at IS NOT NULL THEN 1 ELSE 0 END AS paid,
-                    p.paid_at
-             FROM students s
-             LEFT JOIN payments p ON p.student_id = s.id AND p.month = ?
-             ORDER BY s.id`
-          )
-          .bind(month)
-          .all()
-        return json({ month, students: results })
-      }
-
-      if (path === '/api/payments/collect' && method === 'POST') {
-        const body = await request.json().catch(() => ({}))
-        const month = body.month || monthOf()
-        const student = await db
-          .prepare('SELECT id, fee FROM students WHERE id = ?')
-          .bind(Number(body.studentId))
-          .first()
-        if (!student) return json({ error: 'student not found' }, 404)
-        await db
-          .prepare(
-            `INSERT INTO payments (student_id, month, amount, paid_at) VALUES (?, ?, ?, datetime('now'))
-             ON CONFLICT (student_id, month) DO UPDATE SET paid_at = datetime('now'), amount = excluded.amount`
-          )
-          .bind(student.id, month, student.fee)
-          .run()
-        return json({ ok: true, studentId: student.id, month, amount: student.fee })
-      }
-
-      if (path === '/api/summary' && method === 'GET') {
-        const month = url.searchParams.get('month') || monthOf()
-        const totals = await db
-          .prepare(
-            `SELECT
-               (SELECT COUNT(*) FROM students) AS students,
-               (SELECT COUNT(DISTINCT group_name) FROM students) AS groups,
-               (SELECT COUNT(*) FROM sessions) AS sessions,
-               (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE month = ?) AS income,
-               (SELECT COUNT(*) FROM payments WHERE month = ?) AS paid,
-               (SELECT COALESCE(SUM(present_count), 0) FROM sessions) AS present_total,
-               (SELECT COALESCE(SUM(total_count), 0) FROM sessions) AS attendance_total`
-          )
-          .bind(month, month)
-          .first()
-        const { results: weeks } = await db
-          .prepare('SELECT id, group_name, date, present_count, total_count FROM sessions ORDER BY date DESC, id DESC LIMIT 6')
-          .all()
-        return json({
-          month,
-          ...totals,
-          attendance: totals.attendance_total
-            ? Math.round((totals.present_total / totals.attendance_total) * 100)
-            : 0,
-          weeks: weeks.reverse()
-        })
-      }
-
-      return json({ error: 'not found', path }, 404)
-    } catch (err) {
-      return json({ error: String(err && err.message ? err.message : err) }, 500)
+      const response = await route(request, env, url, path)
+      return response || notFound(path)
+    } catch (error) {
+      return json({ error: error?.message ?? String(error) }, 500)
     }
   }
+}
+
+async function route(request, env, url, path) {
+  const db = env.DB
+  const method = request.method
+  const month = url.searchParams.get('month') || monthOf()
+
+  if (path === '/api/auth/register' && method === 'POST') {
+    const body = await request.json().catch(() => ({}))
+    const name = (body.name || '').trim()
+    const email = (body.email || '').trim().toLowerCase()
+    const password = body.password || ''
+    const role = body.role === 'student' ? 'student' : 'teacher'
+
+    if (name.length < 2) return badRequest('اكتب اسمك كامل')
+    if (!EMAIL_PATTERN.test(email)) return badRequest('الإيميل مش صحيح')
+    if (password.length < 8) return badRequest('الباسورد لازم 8 حروف على الأقل')
+    if (await findUserByEmail(db, email)) return json({ error: 'الإيميل ده مستخدم بالفعل' }, 409)
+
+    const user = await createUser(db, {
+      name,
+      email,
+      passwordHash: await hashPassword(password),
+      role
+    })
+    const token = await createSession(db, user.id)
+    return json({ user }, 201, { 'set-cookie': sessionCookie(token, SESSION_MAX_AGE) })
+  }
+
+  if (path === '/api/auth/login' && method === 'POST') {
+    const body = await request.json().catch(() => ({}))
+    const email = (body.email || '').trim().toLowerCase()
+    const password = body.password || ''
+
+    const account = await findUserByEmail(db, email)
+    if (!account || !(await verifyPassword(password, account.password_hash))) {
+      return json({ error: 'الإيميل أو الباسورد مش صح' }, 401)
+    }
+
+    const token = await createSession(db, account.id)
+    const user = { id: account.id, name: account.name, email: account.email, role: account.role }
+    return json({ user }, 200, { 'set-cookie': sessionCookie(token, SESSION_MAX_AGE) })
+  }
+
+  if (path === '/api/auth/logout' && method === 'POST') {
+    await destroySession(request, db)
+    return json({ ok: true }, 200, { 'set-cookie': clearedCookie() })
+  }
+
+  if (path === '/api/auth/me' && method === 'GET') {
+    const user = await currentUser(request, db)
+    return user ? json({ user }) : unauthorized()
+  }
+
+  const user = await currentUser(request, db)
+  if (!user) return unauthorized()
+
+  if (path === '/api/teacher/overview' && method === 'GET' && user.role === 'teacher') {
+    const groupId = url.searchParams.get('groupId')
+    const gradeId = url.searchParams.get('gradeId')
+    const [grades, groups, students, sessions, summary] = await Promise.all([
+      listGrades(db, user.id),
+      listGroups(db, user.id),
+      listStudents(db, user.id, {
+        groupId: groupId ? Number(groupId) : null,
+        gradeId: gradeId ? Number(gradeId) : null,
+        month
+      }),
+      listSessions(db, user.id),
+      teacherSummary(db, user.id, month)
+    ])
+    return json({ user, grades, groups, students, sessions, summary, month })
+  }
+
+  if (path === '/api/teacher/grades' && method === 'POST' && user.role === 'teacher') {
+    const body = await request.json().catch(() => ({}))
+    const stage = (body.stage || '').trim()
+    const name = (body.name || '').trim()
+    if (!STAGES.includes(stage)) return badRequest('اختار المرحلة')
+    if (name.length < 2) return badRequest('اكتب اسم الصف')
+    return json(await createGrade(db, user.id, { stage, name }), 201)
+  }
+
+  if (path === '/api/teacher/groups' && method === 'POST' && user.role === 'teacher') {
+    const body = await request.json().catch(() => ({}))
+    const name = (body.name || '').trim()
+    if (name.length < 2) return badRequest('اكتب اسم المجموعة')
+    return json(
+      await createGroup(db, user.id, {
+        name,
+        gradeId: body.gradeId ? Number(body.gradeId) : null,
+        fee: Number(body.fee) || 400
+      }),
+      201
+    )
+  }
+
+  if (path === '/api/teacher/students' && method === 'POST' && user.role === 'teacher') {
+    const body = await request.json().catch(() => ({}))
+    const name = (body.name || '').trim()
+    if (name.length < 2) return badRequest('اكتب اسم الطالب')
+    if (!body.groupId) return badRequest('اختار المجموعة')
+
+    const student = await addStudent(db, user.id, {
+      name,
+      phone: (body.phone || '').trim(),
+      age: body.age ? Number(body.age) : null,
+      groupId: Number(body.groupId),
+      fee: body.fee ? Number(body.fee) : null
+    })
+    if (!student) return badRequest('المجموعة مش موجودة')
+    return json(student, 201)
+  }
+
+  const studentMatch = path.match(/^\/api\/teacher\/students\/(\d+)$/)
+  if (studentMatch && method === 'PATCH' && user.role === 'teacher') {
+    const body = await request.json().catch(() => ({}))
+    const updated = await updateStudent(db, user.id, Number(studentMatch[1]), {
+      name: body.name ? String(body.name).trim() : null,
+      phone: body.phone !== undefined ? String(body.phone).trim() : null,
+      age: body.age ? Number(body.age) : null,
+      fee: body.fee ? Number(body.fee) : null,
+      groupId: body.groupId ? Number(body.groupId) : null,
+      archived: body.archived === undefined ? null : Number(body.archived) ? 1 : 0
+    })
+    if (!updated) return badRequest('الطالب مش موجود')
+    return json(updated)
+  }
+
+  if (path === '/api/teacher/attendance' && method === 'POST' && user.role === 'teacher') {
+    const body = await request.json().catch(() => ({}))
+    if (!body.groupId) return badRequest('اختار المجموعة')
+
+    const saved = await saveAttendance(db, user.id, {
+      groupId: Number(body.groupId),
+      date: body.date || new Date().toISOString().slice(0, 10),
+      presentIds: Array.isArray(body.presentIds) ? body.presentIds.map(Number) : []
+    })
+    if (!saved) return badRequest('المجموعة مش موجودة')
+    return json(saved, 201)
+  }
+
+  if (path === '/api/teacher/payments/collect' && method === 'POST' && user.role === 'teacher') {
+    const body = await request.json().catch(() => ({}))
+    const payment = await collectPayment(db, user.id, {
+      studentId: Number(body.studentId),
+      month: body.month || month
+    })
+    if (!payment) return badRequest('الطالب مش موجود')
+    return json(payment)
+  }
+
+  if (path === '/api/student/overview' && method === 'GET' && user.role === 'student') {
+    const memberships = await studentMemberships(db, user.id, month)
+    return json({ user, memberships, month })
+  }
+
+  if (path === '/api/student/join' && method === 'POST' && user.role === 'student') {
+    const body = await request.json().catch(() => ({}))
+    const code = (body.code || '').trim()
+    if (code.length < 4) return badRequest('اكتب كود المجموعة')
+
+    const result = await joinGroup(db, user, code)
+    if (result.error) return badRequest(result.error)
+    return json(result, 201)
+  }
+
+  return null
 }
