@@ -204,7 +204,16 @@ export default function StudentsPage({ data, reload, notify }) {
                   <td data-label="المجموعة">{student.group_name}</td>
                   <td data-label="السن">{student.age || '—'}</td>
                   <td data-label="الحضور">
-                    {student.total ? percent(student.present, student.total) + '%' : 'لسه'}
+                    {student.total ? (
+                      <span className="attendance-cell">
+                        <b>{percent(student.present, student.total)}%</b>
+                        <span className="inline-num">
+                          حضر {student.present} · غاب {student.total - student.present}
+                        </span>
+                      </span>
+                    ) : (
+                      'لسه'
+                    )}
                   </td>
                   <td className="num" data-label="الاشتراك">
                     <Money value={student.fee} />

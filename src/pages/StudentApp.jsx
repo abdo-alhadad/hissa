@@ -108,8 +108,16 @@ export default function StudentApp({ user, onLogout }) {
               </div>
               <div className="mini-stats">
                 <div>
-                  <span>الحضور</span>
+                  <span>نسبة الحضور</span>
                   <b>{item.total ? percent(item.present, item.total) + '%' : 'لسه'}</b>
+                </div>
+                <div>
+                  <span>حضر</span>
+                  <b>{item.present}</b>
+                </div>
+                <div>
+                  <span>غاب</span>
+                  <b>{item.total - item.present}</b>
                 </div>
                 <div>
                   <span>الاشتراك</span>
